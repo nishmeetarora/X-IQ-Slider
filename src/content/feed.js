@@ -1,11 +1,12 @@
-// Decides, for every rendered tweet, whether it is pending, shown, collapsed or removed.
+// Decides, for every rendered tweet, whether it is pending, shown, collapsed, veiled or removed.
 // All visual changes are data-* attributes styled by content.css, so X's React tree is never restructured.
 //
 // Two rules keep X's virtualized feed steady (it measures every post and positions the rest from those sizes):
 // 1. Decide before X renders. Timeline responses are held at the page hook until their posts are scored
 //    (onGate), and posts hidden in "remove" mode, ads and suggestion modules are taken out of the response.
-// 2. Never resize a post the reader has already seen. A score that arrives after a post was on screen only
-//    updates its chip; the post keeps its height until the user changes a setting or clicks Show.
+// 2. Never resize a post the reader has already seen. A post scored as hidden after it was on screen is
+//    veiled: it keeps its height but stays blurred under the hidden bar, until the user changes a setting
+//    or clicks it.
 (function (root) {
   'use strict';
 
@@ -32,7 +33,6 @@
     const stripped = new Set(); // ids removed from timeline responses before X saw them
     const adsHidden = new Set();
     const onScreen = new Set(); // ids that have been visible at their natural height (see rule 2)
-    const latched = new Set(); // ids that scored as hidden after being seen, so they stay up (rule 2)
     const topCursors = new Set(); // cursors that ask for newer posts; those responses pass through untouched
     const delivered = new Set(); // ids X has been given (it ignores a post it already has)
     const scoreWaiters = new Set(); // { ids:Set, resolve } for held timeline pages
@@ -276,7 +276,7 @@
     }
 
     // Rule 2 bookkeeping: a post shown at its natural height that enters the viewport counts as seen.
-    const NATURAL = new Set(['shown', 'unscored', 'pending', 'revealed', undefined]);
+    const NATURAL = new Set(['shown', 'unscored', 'pending', 'revealed', 'veiled', undefined]);
     const watched = new WeakSet();
     let io = null;
     function watch(article) {
@@ -385,18 +385,14 @@
 
       seen.add(id);
       const d = XIQ.decide(sc, s);
-      let hide = d.hide && !revealed.has(id);
-      if (hide && isLatched(id, article)) {
-        latched.add(id);
-        hide = false;
-      } else {
-        latched.delete(id);
-      }
+      const hide = d.hide && !revealed.has(id);
       if (hide) {
-        if (s.hiddenStyle === 'remove') render(article, 'removed');
+        // Already seen at full height (rule 2): blur it in place rather than shrink it under the reader.
+        if (isLatched(id, article)) render(article, 'veiled', { label: hiddenLabel(sc, d, s) });
+        else if (s.hiddenStyle === 'remove') render(article, 'removed');
         else render(article, 'collapsed', { label: hiddenLabel(sc, d, s) });
       } else {
-        // A latched post shows like a revealed one: full post, dashed chip that says it would be hidden.
+        // d.hide here means the user clicked a hidden post open: full post, dashed chip.
         const chip = s.showBadges ? { id, sc, revealed: d.hide } : null;
         if (chip) article.dataset.xiqWantsChip = '1';
         render(article, d.hide ? 'revealed' : 'shown', { chip });
@@ -451,7 +447,6 @@
     function hideAgain(id) {
       revealed.delete(id);
       onScreen.delete(id);
-      latched.delete(id);
       version++;
       schedule();
     }
@@ -461,7 +456,6 @@
     function onSettingsChanged(filterChanged = true) {
       if (filterChanged) {
         onScreen.clear();
-        latched.clear();
         if (stripped.size) refreshOffered = true;
       }
       version++;
@@ -490,7 +484,7 @@
           scored++;
           dist.s[sc.s]++;
           dist.b[sc.b]++;
-          if (!revealed.has(id) && !latched.has(id) && XIQ.decide(sc, s).hide) hidden++;
+          if (!revealed.has(id) && XIQ.decide(sc, s).hide) hidden++;
         }
       }
       let pending = 0;

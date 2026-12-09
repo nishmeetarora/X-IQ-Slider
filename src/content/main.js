@@ -106,11 +106,12 @@
     else if (msg.type === 'scoreError') feed.markFailed(msg.ids || [], msg.error);
   });
 
-  // Click a collapsed post to show it. Capture phase on window runs before X's own handlers.
+  // Click a collapsed or veiled post to show it. Capture phase on window runs before X's own handlers.
   window.addEventListener(
     'click',
     (e) => {
-      const article = e.target && e.target.closest ? e.target.closest('article[data-xiq-state="collapsed"]') : null;
+      const article =
+        e.target && e.target.closest ? e.target.closest('article[data-xiq-state="collapsed"], article[data-xiq-state="veiled"]') : null;
       if (!article) return;
       e.preventDefault();
       e.stopPropagation();

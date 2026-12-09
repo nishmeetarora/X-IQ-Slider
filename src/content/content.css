@@ -53,6 +53,23 @@ article[data-xiq-state="pending"] > * {
   opacity: 0.55;
   transition: filter 0.2s, opacity 0.2s;
 }
+/* Scored as hidden after it was already on screen: same height (so nothing below it moves), unreadable,
+   under the same bar a collapsed post shows. Click to show. */
+article[data-xiq-state="veiled"] {
+  cursor: pointer;
+}
+article[data-xiq-state="veiled"] > * {
+  filter: blur(12px) saturate(0.4);
+  opacity: 0.3;
+  pointer-events: none;
+  transition: filter 0.25s, opacity 0.25s;
+}
+@media (prefers-reduced-motion: reduce) {
+  article[data-xiq-state="pending"] > *,
+  article[data-xiq-state="veiled"] > * {
+    transition: none;
+  }
+}
 article[data-xiq-state="pending"]::after {
   content: "Scoring…";
   position: absolute;
@@ -75,7 +92,8 @@ article[data-xiq-state="collapsed"] {
 article[data-xiq-state="collapsed"] > * {
   visibility: hidden !important;
 }
-article[data-xiq-state="collapsed"]::before {
+article[data-xiq-state="collapsed"]::before,
+article[data-xiq-state="veiled"]::before {
   content: attr(data-xiq-label);
   position: absolute;
   inset: 0;
@@ -90,8 +108,14 @@ article[data-xiq-state="collapsed"]::before {
   text-overflow: ellipsis;
   transition: background-color 0.15s, color 0.15s;
 }
+/* A veiled post keeps its height, so the bar sits along its top. */
+article[data-xiq-state="veiled"]::before {
+  bottom: auto;
+  height: 40px;
+}
 /* A small "eye closed" mark at the start of the bar. */
-article[data-xiq-state="collapsed"]::after {
+article[data-xiq-state="collapsed"]::after,
+article[data-xiq-state="veiled"]::after {
   content: "";
   position: absolute;
   z-index: 3;
@@ -103,7 +127,8 @@ article[data-xiq-state="collapsed"]::after {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M3 10c2.5 3 5.5 4.5 9 4.5s6.5-1.5 9-4.5'/%3E%3Cpath d='M12 14.5V18M6.5 13l-2 2.8M17.5 13l2 2.8'/%3E%3C/svg%3E") center / contain no-repeat;
   opacity: 0.8;
 }
-article[data-xiq-state="collapsed"]:hover::before {
+article[data-xiq-state="collapsed"]:hover::before,
+article[data-xiq-state="veiled"]:hover::before {
   color: var(--xiq-fg);
   background: var(--xiq-hover);
 }

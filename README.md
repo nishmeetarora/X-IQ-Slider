@@ -69,7 +69,7 @@ X's feed is a virtualized list: it measures each post and positions the rest fro
 - **Report removed posts as seen.** X keeps recommending posts the reader hasn't seen, and a removed post is never seen. Measured on a real feed, 15-30 of every ~31 posts were repeats after a few pages, so a strict filter ran the feed dry. The hook adds removed posts to the next request's `seenTweetIds`, the list X's own app uses for this. That is the only change the extension makes to a request.
 - **Unscored posts wait for later.** The first page waits up to 6 s and shows anything still unscored. Later pages wait up to 4.5 s; in remove mode, posts still unscored are held back and not reported as seen, so X sends them again on a later page, scored by then.
 - **Never stall.** X's infinite scroll stops when a page adds nothing new to its list (it ignores posts it already has). A page with no new survivor keeps one removed post X hasn't had yet, hidden on the page as it mounts.
-- **Never resize a post you've seen.** A score that arrives after a post was on screen only updates its chip. Only a settings change or Show/Hide resizes it.
+- **Never resize a post you've seen.** If a post was already on screen when its score says hide, it keeps its height but is blurred under the same bar a collapsed post shows. It is never shown in full. Only a settings change or Show/Hide resizes it.
 - Responses for newer posts at the top of the feed ("Show N posts") pass through untouched.
 
 ## Layout
