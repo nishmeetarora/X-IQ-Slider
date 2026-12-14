@@ -4,9 +4,10 @@
 // Two rules keep X's virtualized feed steady (it measures every post and positions the rest from those sizes):
 // 1. Decide before X renders. Timeline responses are held at the page hook until their posts are scored
 //    (onGate), and posts hidden in "remove" mode, ads and suggestion modules are taken out of the response.
-// 2. Never resize a post the reader has already seen. A post scored as hidden after it was on screen is
-//    veiled: it keeps its height but stays blurred under the hidden bar, until the user changes a setting
-//    or clicks it.
+// 2. Never move what the reader is looking at. A post scored as hidden after it was on screen slides shut
+//    (to the hidden bar in collapse mode, away entirely in remove mode) if it starts on screen, so only the
+//    posts below it move. If it starts above the screen, shrinking it would pull everything in view upward,
+//    so it is veiled instead: same height, blurred under the bar, until its top is back on screen.
 (function (root) {
   'use strict';
 
@@ -33,6 +34,7 @@
     const stripped = new Set(); // ids removed from timeline responses before X saw them
     const adsHidden = new Set();
     const onScreen = new Set(); // ids that have been visible at their natural height (see rule 2)
+    const veiled = new Map(); // id -> article blurred in place until its top is on screen (rule 2)
     const topCursors = new Set(); // cursors that ask for newer posts; those responses pass through untouched
     const delivered = new Set(); // ids X has been given (it ignores a post it already has)
     const scoreWaiters = new Set(); // { ids:Set, resolve } for held timeline pages
@@ -299,6 +301,81 @@
       return r.bottom > 0 && r.top < window.innerHeight;
     }
 
+    // Collapses a post to the hidden bar. From a natural height on screen it slides shut (content.css animates
+    // from --xiq-fold to the bar), so the posts below glide up instead of jumping. A fresh mount collapses at once,
+    // before X measures it.
+    function fold(article, label) {
+      const prev = article.dataset.xiqState;
+      const h = article.getBoundingClientRect().height;
+      const slide = prev && prev !== 'collapsed' && NATURAL.has(prev) && h > 40 && inViewport(article);
+      if (slide) article.style.setProperty('--xiq-fold', `${h}px`);
+      render(article, 'collapsed', { label });
+      if (slide) {
+        void article.offsetHeight; // commit the starting height so removing it transitions
+        article.style.removeProperty('--xiq-fold');
+      }
+    }
+
+    // Remove mode: a post on screen slides shut to nothing, then is removed like any other filtered post.
+    function vanish(article) {
+      const h = article.getBoundingClientRect().height;
+      const done = () => {
+        if (article.dataset.xiqState !== 'closing') return;
+        render(article, 'removed');
+        syncCell(dom.cellOf(article));
+      };
+      if (!h || !inViewport(article)) {
+        render(article, 'closing');
+        done();
+        return;
+      }
+      article.style.setProperty('--xiq-fold', `${h}px`);
+      render(article, 'closing');
+      void article.offsetHeight; // commit the starting height so removing it transitions
+      article.style.removeProperty('--xiq-fold');
+      setTimeout(done, 260);
+    }
+
+    // Hides a post the reader has seen, in the user's hidden style.
+    function shut(article, label) {
+      if (settings().hiddenStyle === 'remove') vanish(article);
+      else fold(article, label);
+    }
+
+    // A veiled post shuts once its top is on screen: from then on only the posts below it move.
+    function unveil() {
+      for (const [id, article] of veiled) {
+        if (!article.isConnected || article.dataset.xiqState !== 'veiled') veiled.delete(id);
+        else if (article.getBoundingClientRect().top >= 0) {
+          veiled.delete(id);
+          onScreen.delete(id);
+          shut(article, article.dataset.xiqLabel);
+          syncCell(dom.cellOf(article));
+          ctx.onStats();
+        }
+      }
+    }
+    let unveilQueued = false;
+    let unveilWatching = false;
+    function veil(id, article, label) {
+      render(article, 'veiled', { label });
+      veiled.set(id, article);
+      if (unveilWatching) return;
+      unveilWatching = true;
+      window.addEventListener(
+        'scroll',
+        () => {
+          if (!veiled.size || unveilQueued) return;
+          unveilQueued = true;
+          requestAnimationFrame(() => {
+            unveilQueued = false;
+            unveil();
+          });
+        },
+        { passive: true }
+      );
+    }
+
     // Whether hiding this post now would move something the reader has seen: it was on screen, or it sits
     // above the viewport at its natural height (shrinking it would shift everything under the reader).
     // A fresh mount is never latched: hiding it happens before X measures it, so nothing moves.
@@ -387,10 +464,16 @@
       const d = XIQ.decide(sc, s);
       const hide = d.hide && !revealed.has(id);
       if (hide) {
-        // Already seen at full height (rule 2): blur it in place rather than shrink it under the reader.
-        if (isLatched(id, article)) render(article, 'veiled', { label: hiddenLabel(sc, d, s) });
-        else if (s.hiddenStyle === 'remove') render(article, 'removed');
-        else render(article, 'collapsed', { label: hiddenLabel(sc, d, s) });
+        const label = hiddenLabel(sc, d, s);
+        if (isLatched(id, article)) {
+          // Already seen at full height (rule 2).
+          if (article.getBoundingClientRect().top < 0) veil(id, article, label);
+          else {
+            onScreen.delete(id);
+            shut(article, label);
+          }
+        } else if (s.hiddenStyle === 'remove') render(article, 'removed');
+        else fold(article, label);
       } else {
         // d.hide here means the user clicked a hidden post open: full post, dashed chip.
         const chip = s.showBadges ? { id, sc, revealed: d.hide } : null;

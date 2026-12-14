@@ -37,7 +37,7 @@
   };
   const CUSTOM_LABEL = { label: 'Custom', blurb: 'Your own mix, saved' };
 
-  const SETTINGS_VERSION = 2;
+  const SETTINGS_VERSION = 3;
   const DEFAULT_SETTINGS = {
     v: SETTINGS_VERSION,
     enabled: true,
@@ -55,7 +55,7 @@
       celebrity: 'less',
     },
     scope: 'foryou', // 'foryou' | 'home' (all home tabs, incl. Following and pinned lists)
-    hiddenStyle: 'collapse', // 'collapse' (thin bar, click to show) | 'remove'
+    hiddenStyle: 'remove', // 'remove' (gone from the feed) | 'collapse' (thin bar, click to show)
     pendingStyle: 'blur', // 'blur' | 'show' while a post is being scored
     showBadges: true,
     hideAds: true,
@@ -164,6 +164,8 @@
       // v1 kept the active knobs at the top level. A v1 custom mix becomes the saved Custom preset.
       if (stored.mood === 'custom' && stored.minSubstance != null) s.custom = normalizeFilter(Object.assign({ maxSubstance: 10 }, stored));
     }
+    // v3 made remove the default; earlier versions saved collapse without anyone choosing it.
+    if (!stored.v || stored.v < 3) s.hiddenStyle = 'remove';
     for (const k of FILTER_KEYS) delete s[k];
     s.custom = s.custom ? normalizeFilter(s.custom) : null;
     if (!(s.mood in MOODS) && !(s.mood === 'custom' && s.custom)) s.mood = 'teach';

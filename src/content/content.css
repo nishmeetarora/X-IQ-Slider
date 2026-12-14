@@ -66,8 +66,10 @@ article[data-xiq-state="veiled"] > * {
 }
 @media (prefers-reduced-motion: reduce) {
   article[data-xiq-state="pending"] > *,
-  article[data-xiq-state="veiled"] > * {
-    transition: none;
+  article[data-xiq-state="veiled"] > *,
+  article[data-xiq-state="collapsed"],
+  article[data-xiq-state="closing"] {
+    transition: none !important;
   }
 }
 article[data-xiq-state="pending"]::after {
@@ -81,15 +83,29 @@ article[data-xiq-state="pending"]::after {
   pointer-events: none;
 }
 
-/* Filtered out in "collapse" mode: a thin bar, click to show. */
+/* Filtered out in "collapse" mode: a thin bar, click to show. A post folded while on screen starts at its own
+   height (--xiq-fold, set by feed.js for one frame) and slides down to the bar. */
 article[data-xiq-state="collapsed"] {
-  height: 40px !important;
+  height: var(--xiq-fold, 40px) !important;
   min-height: 40px !important;
-  max-height: 40px !important;
+  max-height: var(--xiq-fold, 40px) !important;
   overflow: hidden !important;
   cursor: pointer;
+  transition: height 0.22s ease-out, max-height 0.22s ease-out;
 }
 article[data-xiq-state="collapsed"] > * {
+  visibility: hidden !important;
+}
+/* Filtered out in "remove" mode while on screen: slides from its own height (--xiq-fold) to nothing, then
+   feed.js marks it removed. */
+article[data-xiq-state="closing"] {
+  height: var(--xiq-fold, 0px) !important;
+  min-height: 0 !important;
+  max-height: var(--xiq-fold, 0px) !important;
+  overflow: hidden !important;
+  transition: height 0.22s ease-out, max-height 0.22s ease-out;
+}
+article[data-xiq-state="closing"] > * {
   visibility: hidden !important;
 }
 article[data-xiq-state="collapsed"]::before,
